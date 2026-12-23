@@ -181,3 +181,5 @@ main.gate{grid-column:1/-1;display:grid;place-items:center}.gate .box{width:min(
 }
 @media (min-width:761px){.back,.onlyphone{display:none!important}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* iPhones zoom the page when a box with text under 16px is tapped */
+@media (pointer:coarse){input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important}}

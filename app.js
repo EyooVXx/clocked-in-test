@@ -8,7 +8,7 @@ const store = { get: k => { try { return JSON.parse(localStorage.getItem("ci2_" 
 /* ---------- look: dark by default; the four colours are the original ones ---------- */
 const LOOKS = [["dark", "Dark", "#1C1C1E", "#0A84FF"], ["light", "Light", "#F2F2F7", "#007AFF"], ["auto", "Auto", "#F2F2F7", "#1C1C1E"], ["pink", "Pink", "#B8527F", "#F4B7CC"], ["sunset", "Sunset", "#A25A32", "#7CC4A0"], ["lemon", "Lemon", "#2E7D3A", "#7FFA88"], ["stone", "Stone", "#5E625F", "#B3BCB5"]];
 const sys = matchMedia("(prefers-color-scheme: dark)"), look = () => store.get("look") || "dark", shade = () => look() === "auto" ? (sys.matches ? "dark" : "light") : look();
-function applyLook() { [document, pip && pip.document].filter(Boolean).forEach(d => d.documentElement.dataset.theme = shade()); const m = $("meta[name=theme-color]"); if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(); }
+function applyLook() { [document, pip && pip.document].filter(Boolean).forEach(d => d.documentElement.dataset.theme = shade()); const m = $("meta[name=theme-color]"); if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(); if (window.CI_NATIVE) native("look", { light: shade() === "light", rgb: (getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g) || []).map(Number) }); }
 sys.addEventListener("change", applyLook);
 
 /* ---------- data: the local server when it's there, this browser when it isn't ---------- */
@@ -112,7 +112,9 @@ function ticket(t, o = {}) {
     ${t.done ? "" : mine ? (on ? `<button class="btn quiet small" data-do="out">Stop</button>` : `<button class="btn quiet small" data-do="in" data-id="${t.id}">Start</button>`) : on ? "" : `<button class="btn quiet small" data-do="nudge" data-id="${t.id}" data-u="${t.who}" data-g="${t.g}">Nudge</button>`}</div>`;
 }
 
-const invite = g => `<div class="row"><input type="text" readonly value="${esc(location.origin + location.pathname)}#/join/${esc(g.code)}" aria-label="Invite link" style="flex:1;min-width:200px"><button type="button" class="btn" data-do="copy">Copy link</button></div>`;
+// Inside the iPhone app: ask the native side to do something. Does nothing in a browser.
+const native = (what, more) => window.CI_NATIVE ? webkit.messageHandlers.native.postMessage({ do: what, ...more }) : null;
+const invite = g => `<div class="row"><input type="text" readonly value="${esc(window.CI_ONLINE && CI_ONLINE.site || location.origin + location.pathname)}#/join/${esc(g.code)}" aria-label="Invite link" style="flex:1;min-width:200px"><button type="button" class="btn" data-do="copy">${window.CI_NATIVE ? "Share" : "Copy link"}</button></div>`;
 
 /* ---------- pages ---------- */
 const P = {};
@@ -184,7 +186,7 @@ P.alerts = () => {
     <div class="set"><label>Volume <input type="range" min="0" max="1" step="0.05" value="${p.volume}" data-set="volume"></label><label>Quiet hours <input type="checkbox" data-set="quiet" ${p.quiet.on ? "checked" : ""}></label></div>
     ${p.quiet.on ? `<div class="two" style="margin-top:10px"><label>From <input type="time" value="${p.quiet.from}" data-set="qfrom"></label><label>Until <input type="time" value="${p.quiet.to}" data-set="qto"></label></div>` : ""}`)}
     ${card("Tell me when", "", `<div class="set">${Object.entries(KINDS).map(([k, n]) => `<label>${n}<input type="checkbox" data-set="kind" data-k="${k}" ${p.kinds[k] ? "checked" : ""}></label>`).join("")}</div>`)}
-    ${Online.on ? card("When the app is closed", "", `<p class="sub">${perm === "granted" ? "On for this device. It uses your device's own sound. The ka-ching plays while Clocked In is open." : perm === "denied" ? "Blocked in your browser's settings for this page." : "Get told on this device, even with Clocked In closed."}</p>${perm === "granted" || perm === "denied" ? "" : `<button class="btn" style="margin-top:12px" data-do="perm">Turn on</button>`}`) : perm === "default" ? card("Behind other windows", "", `<p class="sub" style="margin-bottom:12px">Get a banner when Clocked In is behind another window.</p><button class="btn quiet" data-do="perm">Allow banners</button>`) : ""}</div></div>`;
+    ${window.CI_NATIVE ? card("When the app is closed", "", `<p class="sub">Not in the iPhone app yet. For now you hear the ka-ching while Clocked In is open.</p>`) : Online.on ? card("When the app is closed", "", `<p class="sub">${perm === "granted" ? "On for this device. It uses your device's own sound. The ka-ching plays while Clocked In is open." : perm === "denied" ? "Blocked in your browser's settings for this page." : "Get told on this device, even with Clocked In closed."}</p>${perm === "granted" || perm === "denied" ? "" : `<button class="btn" style="margin-top:12px" data-do="perm">Turn on</button>`}`) : perm === "default" ? card("Behind other windows", "", `<p class="sub" style="margin-bottom:12px">Get a banner when Clocked In is behind another window.</p><button class="btn quiet" data-do="perm">Allow banners</button>`) : ""}</div></div>`;
 };
 
 P.settings = () => {
@@ -244,7 +246,7 @@ function nav() {
   `<nav class="tabs" aria-label="Main"><a href="#/now" ${cur("now")}>${ICON.now}Now</a><a href="#/groups" ${inG}>${ICON.friends}Groups</a><button data-do="orb"><span class="orb ${x ? "on" : ""}">${x ? emo(x.title, x.cat) : "+"}</span>${x ? since(x.start) : "Clock in"}</button><a href="#/time" ${cur("time")}>${ICON.day}My time</a><a href="#/ai" ${cur("ai")}>${ICON.ai}AI</a></nav>`,
   `<header class="phead">${LOGO}${modeBtn()}<a class="round" href="#/alerts" aria-label="Notifications">${ICON.bell}${c(n)}</a><a href="#/settings" aria-label="Profile and settings">${face(me)}</a></header>`];
 }
-P.groups = () => `<div class="top"><h1>Groups</h1><button class="btn" data-do="newgroup">New group</button></div><section class="card"><div class="list">${S.groups.map(g => { const m = S.messages.filter(m => m.g === g.id).pop(); return `<a href="#/group/${g.id}" style="text-decoration:none;color:inherit"><span class="row" style="gap:0">${g.members.slice(0, 3).map(m => face(m.id, 1)).join("")}</span><span class="grow"><b>${esc(g.name)}</b><span class="sub cut" style="display:block">${m ? esc(m.text) : "No messages yet"}</span></span></a>`; }).join("") || `<p class="sub">No groups yet. Make one and send a friend the link.</p>`}</div></section>${S.demo ? `<button class="btn quiet" style="margin-top:16px" data-do="demo">Make a friend clock in</button>` : ""}`;
+P.groups = () => `<div class="top"><h1>Groups</h1><button class="btn" data-do="newgroup">New group</button></div><section class="card"><div class="list">${S.groups.map(g => { const m = S.messages.filter(m => m.g === g.id).pop(); return `<a href="#/group/${g.id}" style="text-decoration:none;color:inherit"><span class="row" style="gap:0">${g.members.slice(0, 3).map(m => face(m.id, 1)).join("")}</span><span class="grow"><b>${esc(g.name)}</b><span class="sub cut" style="display:block">${m ? esc(m.text) : "No messages yet"}</span></span></a>`; }).join("") || `<p class="sub">No groups yet. Make one and send a friend the link.</p>`}</div></section>${Online.on ? `<section class="card" style="margin-top:16px"><h2>Got an invite link?</h2><form class="row" style="flex-wrap:nowrap;margin-top:12px" data-form="join"><input type="text" id="joinlink" placeholder="Paste it here" aria-label="Invite link" autocomplete="off" autocapitalize="off"><button class="btn">Join</button></form></section>` : ""}${S.demo ? `<button class="btn quiet" style="margin-top:16px" data-do="demo">Make a friend clock in</button>` : ""}`;
 
 let last = "";
 function draw() {
@@ -276,7 +278,7 @@ const D = {
 };
 
 /* ---------- actions ---------- */
-async function clockIn(a) { const x = await act({ type: "clockIn", ...a }); if (x && S.users[me].prefs.sound !== "off") sound("punch", S.users[me].prefs.volume * .7); return x; }
+async function clockIn(a) { const x = await act({ type: "clockIn", ...a }); if (x) native("buzz"); if (x && S.users[me].prefs.sound !== "off") sound("punch", S.users[me].prefs.volume * .7); return x; }
 async function click(e) {
   const b = e.target.closest("[data-do]"); if (!b) return; const d = b.dataset, v = d.v, save = () => { store.set("ui", ui); draw(); };
   const go = {
@@ -289,7 +291,7 @@ async function click(e) {
     due: () => { $("[name=due]", dlg).value = v; }, del: async () => { if (await act({ type: "deleteTask", task: d.id })) dlg.close(); },
     readall: () => act({ type: "read" }), notif: () => openNotif(S.notifs.find(n => n.id === d.id)), snd: async () => { await act({ type: "prefs", set: { sound: v } }); if (v !== "off") sound(v, S.users[me].prefs.volume); },
     perm: async () => { try { if (Online.on && !("PushManager" in window)) await Online.subscribe(); if (await Notification.requestPermission() === "granted" && Online.on) await Online.subscribe(); } catch (e) { toast({ title: e.message, cls: "bad" }); } draw(); },
-    invite: () => D.invite(grp(d.g)), leave: () => { dlg.close(); D.leave(grp(d.g)); }, signout: () => Online.signOut(), copy: async () => { const i = b.parentElement.querySelector("input"); try { await navigator.clipboard.writeText(i.value); b.textContent = "Copied"; } catch { i.select(); } }, pro: () => act({ type: "setPro", on: !!v }), wg: () => { ui.fw = !ui.fw; save(); }, pop,
+    invite: () => D.invite(grp(d.g)), leave: () => { dlg.close(); D.leave(grp(d.g)); }, signout: () => Online.signOut(), copy: async () => { const i = b.parentElement.querySelector("input"); if (window.CI_NATIVE) return native("share", { url: i.value }); try { await navigator.clipboard.writeText(i.value); b.textContent = "Copied"; } catch { i.select(); } }, pro: () => act({ type: "setPro", on: !!v }), wg: () => { ui.fw = !ui.fw; save(); }, pop,
     demo: async () => { // plays a friend, so you can hear what the other side does
       const c = Object.keys(S.users).filter(k => k !== me), idle = c.filter(k => !live(k)), u = (idle.length ? idle : c)[Math.floor(Math.random() * (idle.length || c.length))], t = S.tasks.find(t => t.who === u && !t.done && !(live(u) && live(u).task === t.id)), g = S.groups.find(g => g.members.some(m => m.id === u));
       await act(t ? { type: "clockIn", task: t.id } : { type: "clockIn", title: ["Deep work", "Reading", "Revision", "Planning", "Emails"][Math.floor(Math.random() * 5)], g: g.id }, u);
@@ -302,6 +304,7 @@ dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
 document.addEventListener("submit", async e => {
   const f = e.target, k = f.dataset.form; if (!k) return; e.preventDefault(); const v = new FormData(f), g = f.dataset.g; let ok;
   if (k === "in") { const i = $("#what"), w = i.value; i.value = ""; if (!await clockIn({ title: w, cat: ui.cat, g: ui.see && grp(ui.see) ? ui.see : null }) && $("#what")) { $("#what").value = w; $("#what").focus(); } return; }
+  if (k === "join") { const i = $("#joinlink"), c = (/(?:join\/)?(\w+)\/?\s*$/.exec(i.value) || [])[1]; if (!c) return; const g = await act({ type: "joinGroup", code: c }); if (g) { i.value = ""; location.hash = `#/group/${g.id}`; } return; }
   if (k === "say") { const i = $("input", f), w = i.value; if (!w.trim()) return; i.value = ""; if (!await act({ type: "say", g, text: w })) document.getElementById(i.id).value = w; return; }
   if (k === "task") ok = await act({ type: "addTask", g, title: v.get("title"), who: v.get("who"), area: v.get("area"), due: v.get("due") });
   if (k === "leave") { ok = await act({ type: "leaveGroup", g }); if (ok) location.hash = "#/now"; }
